@@ -1,78 +1,130 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one starts a fresh world from the seed
-// and plays the real rules forward: the digger walks, digs a shaft down toward the nearest gems and
-// builds a few blocks (the sand falls, as the twist says), so the same seed always gives the same frame.
-import { GEM, LAVA, STEP } from './config.js';
-import { MODE_PLAY, MODE_TITLE } from './game.js';
+// The three repeatable scenes behind ?shot=start|play|end. Each uses the real world, camera,
+// HUD and crumble system (no mock-ups), then leaves the frame ready for a screenshot.
 
-/** Hold the controls for `seconds` of play. */
-function play(game, seconds, controls) {
-  for (let t = 0; t < seconds; t += STEP) game.step(STEP, { move: 0, jump: false, slot: -1, dig: false, place: false, mouse: { x: 0, y: 0 }, ...controls });
+import { BLOCK, GAME } from './config.js';
+import { MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
+
+const angleDiff = (a, b) => {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return Math.abs(d);
+};
+
+function collectSome(game, count) {
+  for (let i = 0; i < count; i += 1) {
+    const shard = game.world.shards[i];
+    if (!shard || shard.collected) continue;
+    shard.collected = true;
+    game.stage.collectShard(i, false);
+    game.stats.shards += 1;
+  }
+  if (count >= GAME.shards) game.stage.setBeaconActive(true);
 }
 
-/** Dig straight down under the digger (both columns its body stands on) `depth` tiles, a tile at a time, falling as it goes. */
-function digDown(game, depth) {
-  for (let i = 0; i < depth; i += 1) {
-    const b = game.player.body;
-    const y = Math.floor(b.y + 1.75);
-    game.digAt(Math.floor(b.x), y);
-    game.digAt(Math.floor(b.x + 0.74), y);
-    play(game, 0.3, {});
+/** A small stone lookout the player has built, with a grass cap. */
+function buildWatchtower(game, angle, fraction, height) {
+  const world = game.world;
+  const radius = world.radius * fraction;
+  const x = Math.round(Math.cos(angle) * radius);
+  const z = Math.round(Math.sin(angle) * radius);
+  const base = world.topAt(x, z);
+  let placed = 0;
+  for (let dx = 0; dx < 2; dx += 1) {
+    for (let dz = 0; dz < 2; dz += 1) {
+      for (let dy = 1; dy <= height; dy += 1) {
+        world.set(x + dx, base + dy, z + dz, dy === height ? BLOCK.GRASS : dy === 1 ? BLOCK.DIRT : BLOCK.STONE);
+        placed += 1;
+      }
+    }
   }
+  game.stage.refresh();
+  return { x, z, base, height, placed };
 }
 
-/** Dig the cells beside the digger, `steps` columns toward `side` (-1 or 1), walking into the gap. */
-function tunnel(game, side, steps) {
-  for (let i = 0; i < steps; i += 1) {
-    const b = game.player.body;
-    const x = Math.floor(b.x + 0.35) + side;
-    const y = Math.floor(b.y + 1.2);
-    game.digAt(x, y);
-    game.digAt(x, y - 1);
-    play(game, 0.1, { move: side });
+/** Mark a few rim blocks in the given direction as cracking. */
+function crackRim(game, angle) {
+  const world = game.world;
+  const cells = [];
+  for (const [key, id] of world.blocks) {
+    if (id === BLOCK.WATER || id === BLOCK.LEAVES) continue;
+    const [x, y, z] = key.split(',').map(Number);
+    const radius = Math.hypot(x, z);
+    if (radius < world.radius * 0.7) continue;
+    if (angleDiff(Math.atan2(z, x), angle) > 0.62) continue;
+    if (!world.isSolid(x, y + 1, z)) continue;
+    let open = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!world.isSolid(x + dx, y, z + dz)) open += 1;
+    if (open === 0) continue;
+    cells.push({ x, y, z });
   }
+  cells.slice(0, 4).forEach((cell, index) => {
+    if (!game.crumble.crack(cell.x, cell.y, cell.z)) return;
+    const entry = game.crumble.pending[game.crumble.pending.length - 1];
+    if (entry) entry.left = [0.45, 0.9, 1.3, 1.6][index] ?? 1;
+  });
+}
+
+function stagePlayScene(game) {
+  const angle = Math.PI / 4;
+  const tower = buildWatchtower(game, angle, 0.76, 6);
+  collectSome(game, 2);
+  game.player.spawn(tower.x, tower.z);
+  const beacon = game.world.beacon;
+  game.player.faceToward(beacon.x, beacon.y + 1.6, beacon.z);
+  game.player.applyCamera(game.stage.camera);
+
+  game.stats.integrity = 64;
+  game.stats.time = 96;
+  game.stats.placed = 21 + tower.placed;
+  game.stats.slot = 3;
+
+  crackRim(game, angle + Math.PI);
+  game.stage.syncCracks(game.crumble.pending, 8.2);
+  game.stage.update(0.016, 8.2);
+  game.stage.setBeaconActive(false);
+  game.stage.setHighlight(game.currentTarget());
+  game.mode = MODE_PLAY;
+  game.ui.showPlay();
+  game.ui.updateHud(game.stats);
+  game.ui.showToast('Crumble warning · the far rim is giving way', 4200);
 }
 
 /**
- * Set `game` to the named scene (start, play or end; any other name is start), returning the best time
- * the screen shows.
+ * Stage the named screenshot scene on a fresh island. `start` shows the title, `play` a
+ * crumbling mid-run, and `end` a won run with the beacon lit.
  */
 export function stageShot(name, game) {
-  game.reset();
-  if (name !== 'play' && name !== 'end') {
-    game.run.mode = MODE_TITLE;
-    return 0;
-  }
-  game.run.mode = MODE_PLAY;
-  play(game, 0.5, {});
-  // Walk to the column above the shallowest gem and dig down to its row, then tunnel to it.
-  const b = game.player.body;
-  const gems = game.world.state.gems.slice().sort((p, q) => p[1] - q[1] || Math.abs(p[0] - b.x) - Math.abs(q[0] - b.x));
-  const [gx, gy] = gems[0];
-  const side = gx > b.x ? 1 : -1;
-  for (let i = 0; i < 400 && Math.floor(game.player.body.x + 0.35) !== gx - side * 3; i += 1) play(game, 0.05, { move: side, jump: true });
-  play(game, 0.6, {});
-  digDown(game, Math.max(0, gy - Math.floor(game.player.body.y + 1.7) + 1));
-  tunnel(game, side, 4);
-  if (game.world.get(gx, gy) === GEM) game.digAt(gx, gy);
-  // Build a short stair back up: dirt, then sand on it, which holds; sand placed over the gap would drop.
-  game.run.slot = 0;
-  const px = Math.floor(game.player.body.x + 0.35) - side;
-  const py = Math.floor(game.player.body.y);
-  game.placeAt(px, py);
-  game.run.slot = 1;
-  game.placeAt(px, py - 1);
-  play(game, 1.2, {});
-  game.run.time += 71;
-  game.run.message = `Gem ${game.run.gems} of 6`;
-  if (name === 'end') {
-    // Head for the nearest lava pool and dig down into it, as a greedy digger does: the run ends in the lava.
-    let lavaX = -1;
-    for (let x = 0; x < game.world.width; x += 1) if (game.world.get(x, game.world.height - 3) === LAVA && (lavaX < 0 || Math.abs(x - game.player.body.x) < Math.abs(lavaX - game.player.body.x))) lavaX = x;
-    const way = lavaX > game.player.body.x ? 1 : -1;
-    for (let i = 0; i < 60 && (lavaX + 0.5 - (game.player.body.x + 0.375)) * way > 0.5; i += 1) tunnel(game, way, 1);
-    for (let i = 0; i < 60 && game.run.mode === MODE_PLAY; i += 1) digDown(game, 1);
-    game.run.time += 40;
-  }
-  return 0;
-}
+  game.resetStats();
+  game.buildWorld();
+  game.mode = MODE_TITLE;
 
+  if (name === 'play' || name === 'end') {
+    stagePlayScene(game);
+    if (name === 'end') {
+      collectSome(game, GAME.shards);
+      game.stats.shards = GAME.shards;
+      game.stats.integrity = 57;
+      game.stats.time = 181;
+      game.stats.placed = 54;
+      game.stage.setBeaconActive(true);
+      game.stage.syncCracks(game.crumble.pending, 12);
+      game.stage.update(0.016, 12);
+      game.mode = MODE_WON;
+      game.ui.showEnd({
+        won: true,
+        time: game.stats.time,
+        shards: game.stats.shards,
+        placed: game.stats.placed,
+        integrity: game.stats.integrity,
+        reason: 'All six skyshards are home, and the beacon burns over a whole island.',
+      });
+    }
+    return;
+  }
+
+  game.stage.titleCamera(3);
+  game.stage.update(0.016, 3);
+  game.ui.showTitle();
+  game.mode = MODE_TITLE;
+}

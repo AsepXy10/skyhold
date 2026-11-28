@@ -1,61 +1,89 @@
-// Keyboard and mouse. Held keys walk and jump; the mouse aims at a cell; left click digs and right
-// click places; 1 to 3 pick the block. One-shot presses (start, pause, restart) are queued as bit
-// flags and taken once by the loop.
+// Keyboard and mouse: held movement keys, one-shot block picks, queued mine/place clicks and
+// pointer-locked look deltas. It only collects input; the game decides what the input means.
 
-export const ACTION_CONFIRM = 1;
-export const ACTION_PAUSE = 2;
-
-export function createInput(canvas, view) {
+export function createInput(canvas) {
   const held = new Set();
-  const mouse = { x: view.width / 2, y: view.height / 2, dig: false, place: false };
-  let actions = 0;
+  let lookX = 0;
+  let lookY = 0;
+  let mine = false;
+  let place = false;
   let slot = -1;
+  let locked = false;
+  let dragging = false;
 
   window.addEventListener('keydown', (event) => {
-    if (['Space', 'Enter'].includes(event.code) && !event.repeat) actions |= ACTION_CONFIRM;
-    if (['KeyP', 'Escape'].includes(event.code) && !event.repeat) actions |= ACTION_PAUSE;
-    if (/^Digit[1-3]$/.test(event.code)) slot = Number(event.code.slice(5)) - 1;
+    if (event.code === 'Space' || event.code.startsWith('Arrow')) event.preventDefault();
+    if (/^Digit[1-6]$/.test(event.code) && !event.repeat) slot = Number(event.code.slice(5)) - 1;
     held.add(event.code);
-    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
   });
   window.addEventListener('keyup', (event) => held.delete(event.code));
   window.addEventListener('blur', () => held.clear());
-  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-  canvas.addEventListener('pointermove', (event) => {
-    const box = canvas.getBoundingClientRect();
-    mouse.x = ((event.clientX - box.left) / box.width) * view.width;
-    mouse.y = ((event.clientY - box.top) / box.height) * view.height;
+
+  document.addEventListener('pointerlockchange', () => {
+    locked = document.pointerLockElement === canvas;
+    if (!locked) held.clear();
   });
-  canvas.addEventListener('pointerdown', (event) => {
-    if (event.button === 0) mouse.dig = true;
-    if (event.button === 2) mouse.place = true;
-    actions |= ACTION_CONFIRM;
+  document.addEventListener('pointerlockerror', () => {
+    locked = false;
+  });
+
+  document.addEventListener('mousemove', (event) => {
+    if (!locked && !dragging) return;
+    lookX += event.movementX || 0;
+    lookY += event.movementY || 0;
+  });
+  window.addEventListener('mouseup', () => {
+    dragging = false;
+  });
+
+  canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+  canvas.addEventListener('mousedown', (event) => {
+    // Pointer lock is the normal path; dragging is a graceful fallback for browsers that deny it.
+    if (event.button === 0) {
+      mine = true;
+      dragging = true;
+    }
+    if (event.button === 2) place = true;
   });
 
   return {
-    mouse,
-    move() {
-      const left = held.has('KeyA') || held.has('ArrowLeft');
-      const right = held.has('KeyD') || held.has('ArrowRight');
-      return (right ? 1 : 0) - (left ? 1 : 0);
+    isLocked() {
+      return locked;
     },
-    jump() {
-      return held.has('KeyW') || held.has('ArrowUp') || held.has('Space');
+    requestLock() {
+      if (document.pointerLockElement === canvas) return;
+      if (!canvas.requestPointerLock) return;
+      const request = canvas.requestPointerLock();
+      if (request && typeof request.catch === 'function') request.catch(() => {});
+    },
+    exitLock() {
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+    },
+    move() {
+      const forward = (held.has('KeyW') || held.has('ArrowUp') ? 1 : 0) - (held.has('KeyS') || held.has('ArrowDown') ? 1 : 0);
+      const strafe = (held.has('KeyD') || held.has('ArrowRight') ? 1 : 0) - (held.has('KeyA') || held.has('ArrowLeft') ? 1 : 0);
+      return {
+        forward,
+        strafe,
+        jump: held.has('Space'),
+        sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
+      };
+    },
+    takeLook() {
+      const delta = { x: lookX, y: lookY };
+      lookX = 0;
+      lookY = 0;
+      return delta;
+    },
+    takeActions() {
+      const actions = { mine, place };
+      mine = false;
+      place = false;
+      return actions;
     },
     takeSlot() {
       const taken = slot;
       slot = -1;
-      return taken;
-    },
-    takeClicks() {
-      const clicks = { dig: mouse.dig, place: mouse.place };
-      mouse.dig = false;
-      mouse.place = false;
-      return clicks;
-    },
-    takeActions() {
-      const taken = actions;
-      actions = 0;
       return taken;
     },
   };
