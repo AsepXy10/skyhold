@@ -33,18 +33,30 @@
     background: linear-gradient(160deg, rgba(10, 27, 36, 0.82), rgba(7, 18, 25, 0.6));
     border-radius: 8px; backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
   }
-  .eyebrow, .kicker { font-size: 10px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
-  .bar-label { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #d4e1e6; margin: 8px 0 6px; }
+  .eyebrow, .kicker { font-size: 10px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--gold); font-weight: 700; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+  .bar-label { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: #e0e9ed; margin: 8px 0 6px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
   #integrity-value { color: #ffffff; font-weight: 700; letter-spacing: 0.04em; }
   .bar { height: 12px; border-radius: 2px; background: rgba(0, 0, 0, 0.5); border: 1px solid rgba(255, 255, 255, 0.12); overflow: hidden; position: relative; }
   .bar::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 18px, rgba(0,0,0,0.22) 18px 19px); }
-  #integrity-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #5ac8a0, #9fdc80); transition: width 0.25s ease, background 0.3s ease; }
+  #integrity-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #5ac8a0, #9fdc80); transition: width 0.12s linear, background 0.3s ease; }
+  #repair-float {
+    position: absolute; left: 24px; top: 108px; padding: 4px 8px; border-radius: 2px;
+    color: #bdf6a4; background: rgba(7, 24, 23, 0.82); border: 1px solid rgba(151, 235, 139, 0.38);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+    opacity: 0; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+  }
+  #repair-float.show { animation: repairRise 1.15s ease-out; }
+  @keyframes repairRise {
+    0% { opacity: 0; transform: translateY(7px); }
+    18% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-19px); }
+  }
   .integrity-panel.low { animation: panelWarning 1.2s ease-in-out infinite; }
   @keyframes panelWarning { 50% { border-color: rgba(255, 117, 95, 0.7); box-shadow: 0 0 28px rgba(255, 90, 60, 0.18); } }
   .stats-panel { display: flex; gap: 1px; border: 1px solid var(--line); background: rgba(7, 20, 28, 0.66); border-radius: 8px; overflow: hidden; backdrop-filter: blur(8px); }
   .stat { min-width: 106px; padding: 10px 15px 11px; background: rgba(10, 26, 34, 0.4); }
-  .stat-label { display: block; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
-  .stat strong { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; color: #f7f4e9; }
+  .stat-label { display: block; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: #bdccd3; margin-bottom: 4px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
+  .stat strong { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; color: #f7f4e9; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
   .stat .pips { display: flex; gap: 3px; margin-top: 3px; }
   .shard-pip { width: 9px; height: 12px; background: rgba(143, 239, 255, 0.14); border: 1px solid rgba(143, 239, 255, 0.35); clip-path: polygon(50% 0, 100% 35%, 78% 100%, 22% 100%, 0 35%); }
   .shard-pip.filled { background: var(--cyan); border-color: #d8fbff; box-shadow: 0 0 9px rgba(143, 239, 255, 0.85); }
@@ -60,14 +72,17 @@
   .slot .key { position: absolute; top: 3px; left: 5px; font-size: 9px; color: #c3d1d7; opacity: 0.75; }
   .slot .swatch { width: 34px; height: 34px; border-radius: 2px; border: 1px solid rgba(0,0,0,0.38); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.2), inset 0 -11px 16px rgba(0,0,0,0.24), inset 0 8px 14px rgba(255,255,255,0.14); image-rendering: pixelated; }
   .slot .name { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: #c7d4da; }
-  .slot.active { border-color: var(--gold-bright); background: rgba(242, 197, 107, 0.13); transform: translateY(-4px); box-shadow: 0 0 18px rgba(242, 197, 107, 0.24); }
+  .slot.active { border-color: var(--gold-bright); background: rgba(242, 197, 107, 0.2); transform: translateY(-5px); box-shadow: 0 0 20px rgba(242, 197, 107, 0.34), inset 0 0 0 1px rgba(255, 240, 198, 0.28); }
+  .slot.active::after { content: ""; position: absolute; top: -1px; left: 9px; right: 9px; height: 3px; background: var(--gold-bright); box-shadow: 0 0 10px rgba(255, 225, 161, 0.8); }
   .slot.active .name { color: #fff4d8; }
+  .slot.active .key { color: var(--gold-bright); opacity: 1; }
   #toast {
     position: absolute; left: 50%; top: 112px; transform: translateX(-50%); padding: 9px 20px; border: 1px solid rgba(242, 197, 107, 0.5);
-    background: rgba(8, 21, 28, 0.82); border-radius: 3px; font-size: 13px; letter-spacing: 0.08em; color: #ffe7b3; opacity: 0; transition: opacity 0.25s ease;
+    background: rgba(8, 21, 28, 0.9); border-radius: 3px; font-size: 13px; letter-spacing: 0.08em; color: #ffe7b3; opacity: 0; transition: opacity 0.25s ease;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.9); white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
   }
   #toast.show { opacity: 1; }
-  #hint { position: absolute; bottom: 106px; left: 50%; transform: translateX(-50%); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(232, 242, 246, 0.72); white-space: nowrap; padding: 5px 12px; background: rgba(6, 18, 25, 0.55); border: 1px solid rgba(214, 237, 244, 0.12); border-radius: 2px; }
+  #hint { position: absolute; bottom: 106px; left: 50%; transform: translateX(-50%); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(240, 247, 249, 0.86); white-space: nowrap; padding: 5px 12px; background: rgba(6, 18, 25, 0.66); border: 1px solid rgba(214, 237, 244, 0.18); border-radius: 2px; text-shadow: 0 1px 3px rgba(0,0,0,0.8); }
   #danger-flash { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0; transition: opacity 0.4s ease; box-shadow: inset 0 0 150px 28px rgba(255, 62, 42, 0.55); }
   #danger-flash.on { opacity: 1; animation: dangerPulse 1.6s ease-in-out infinite; }
   @keyframes dangerPulse { 50% { opacity: 0.42; } }
@@ -129,6 +144,7 @@
       <div class="bar-label"><span>Island integrity</span><span id="integrity-value">100%</span></div>
       <div class="bar"><div id="integrity-fill"></div></div>
     </div>
+    <div id="repair-float">+1.2 integrity</div>
     <div class="stats-panel">
       <div class="stat">
         <span class="stat-label">Skyshards</span>
@@ -141,7 +157,7 @@
   </div>
   <div id="crosshair"></div>
   <div id="toast"></div>
-  <div id="hint">Left click mine · right click place · 1–6 choose a block · Space jump · Shift sprint</div>
+  <div id="hint">Left click mine · right click place · look down to bridge · 1–6 block · Space jump · Shift sprint</div>
   <div id="hotbar"></div>
 </div>
 
@@ -150,7 +166,7 @@
     <div class="kicker">Six shards · one broken island</div>
     <h1>SKYHOLD</h1>
     <p class="tagline">Build against the breaking sky.</p>
-    <p class="blurb">A garden of grass and stone floats above the void. Six skyshards are hidden across it, and the rim is already giving way. Mine, build, and keep the island alive long enough to wake the beacon.</p>
+    <p class="blurb">A garden of grass and stone floats above the void. Six skyshards are scattered across it — two on perches beyond a gap too wide to jump, two hanging high over bare ground. Look down past the edge and place to bridge outward; hop and place beneath you to build upward. The rim is already giving way, so build faster than it breaks.</p>
     <button id="start-button" class="primary">Start the climb <span>→</span></button>
     <div class="controls">
       <div><b>WASD</b> move</div>

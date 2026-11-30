@@ -53,12 +53,14 @@ export const PLAYER = {
 
 /** The twist: edge blocks crack, then fall away; placing blocks repairs the island. */
 export const CRUMBLE = {
-  interval: 2.4,
-  fastInterval: 0.9,
-  crackTime: 1.9,
-  integrityLoss: 2.2,
-  repair: 1.15,
-  debrisLife: 3.2,
+  interval: 2.8,
+  fastInterval: 1.1,
+  crackTime: 2.4,
+  warningLead: 0.55,
+  integrityLoss: 1.8,
+  repair: 1.2,
+  drain: 0.08,
+  debrisLife: 4.5,
 };
 
 /** The run's overall rules. */

@@ -1,7 +1,7 @@
 // The world around the blocks: renderer, bright-day sky, sun, drifting voxel clouds, the
 // island mesh, six glowing shards, the beacon, the mining highlight, cracks and falling debris.
 
-import { BLOCKS } from './config.js';
+import { BLOCKS, CRUMBLE, WORLD } from './config.js';
 import { buildIslandGeometry } from './mesher.js';
 import { createRandom } from './random.js';
 import { createBlockAtlas, createGlowTexture } from './textures.js';
@@ -36,31 +36,46 @@ export function createStage(canvas, seed = 1) {
   const atlas = createBlockAtlas();
   const glowTexture = createGlowTexture();
 
-  // A shared cage of orange fissures laid over a block that is about to give way.
-  const crackTintGeometry = new THREE.BoxGeometry(1.008, 1.008, 1.008);
-  const crackEdgeGeometry = new THREE.EdgesGeometry(crackTintGeometry);
-  const crackLinesGeometry = (() => {
-    const points = [];
-    const line = (x1, y1, z1, x2, y2, z2) => points.push(x1, y1, z1, x2, y2, z2);
-    line(-0.35, 0.45, 0.506, -0.1, 0.18, 0.506);
-    line(-0.1, 0.18, 0.506, -0.28, -0.02, 0.506);
-    line(-0.28, -0.02, 0.506, 0.02, -0.33, 0.506);
-    line(0.3, 0.4, -0.506, 0.08, 0.2, -0.506);
-    line(0.08, 0.2, -0.506, 0.24, 0.0, -0.506);
-    line(0.24, 0.0, -0.506, -0.08, -0.28, -0.506);
-    line(0.506, 0.42, 0.3, 0.506, 0.18, 0.05);
-    line(0.506, 0.18, 0.05, 0.506, -0.08, 0.25);
-    line(0.506, -0.08, 0.25, 0.506, -0.34, 0.0);
-    line(-0.506, 0.4, -0.32, -0.506, 0.12, -0.05);
-    line(-0.506, 0.12, -0.05, -0.506, -0.05, -0.28);
-    line(-0.506, -0.05, -0.28, -0.506, -0.33, 0.02);
-    line(-0.3, 0.506, 0.32, -0.05, 0.506, 0.08);
-    line(-0.05, 0.506, 0.08, -0.3, 0.506, -0.14);
-    line(-0.3, 0.506, -0.14, 0.08, 0.506, -0.36);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    return geometry;
-  })();
+  // A block-sized decal with three increasingly broken fissure patterns. The canvas alpha keeps
+  // the block's own texture visible while the dark cracks and their hot rim read at a distance.
+  const crackTintGeometry = new THREE.BoxGeometry(1.012, 1.012, 1.012);
+  const CRACK_PATHS = [
+    [[8, 120], [34, 92], [29, 62], [56, 41], [48, 8]],
+    [[94, 4], [82, 36], [99, 61], [76, 82], [88, 123]],
+    [[9, 18], [31, 29], [39, 13], [58, 20]],
+    [[122, 72], [98, 79], [83, 101], [88, 122]],
+    [[34, 92], [18, 69], [37, 55], [30, 33]],
+    [[56, 41], [77, 55], [68, 74], [84, 91]],
+  ];
+  const makeCrackTexture = (stage) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const context = canvas.getContext('2d');
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    const count = [2, 4, CRACK_PATHS.length][stage];
+    for (let i = 0; i < count; i += 1) {
+      const path = CRACK_PATHS[i];
+      context.beginPath();
+      context.moveTo(path[0][0], path[0][1]);
+      for (let j = 1; j < path.length; j += 1) context.lineTo(path[j][0], path[j][1]);
+      context.strokeStyle = 'rgba(255, 116, 38, 0.55)';
+      context.lineWidth = 15;
+      context.stroke();
+      context.strokeStyle = 'rgba(31, 16, 6, 0.98)';
+      context.lineWidth = 7;
+      context.stroke();
+      context.strokeStyle = 'rgba(255, 210, 132, 0.85)';
+      context.lineWidth = 2.2;
+      context.stroke();
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.encoding = THREE.sRGBEncoding;
+    texture.anisotropy = 4;
+    return texture;
+  };
+  const crackTextures = [0, 1, 2].map(makeCrackTexture);
 
   const sky = new THREE.Mesh(
     new THREE.SphereGeometry(440, 32, 20),
@@ -462,7 +477,7 @@ export function createStage(canvas, seed = 1) {
     for (const [key, mesh] of crackMeshes) {
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
-      mesh.userData.lineMaterial.dispose();
+      for (const material of mesh.userData.decalMaterials) material.dispose();
       crackMeshes.delete(key);
     }
   }
@@ -474,35 +489,76 @@ export function createStage(canvas, seed = 1) {
       let mesh = crackMeshes.get(entry.key);
       if (!mesh) {
         const tintMaterial = new THREE.MeshBasicMaterial({
-          color: 0xff8a38,
+          color: 0xff6b25,
           transparent: true,
           opacity: 0.14,
           depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         });
-        const lineMaterial = new THREE.LineBasicMaterial({ color: 0xffd58a, transparent: true, opacity: 0.9 });
+        const decalMaterials = crackTextures.map((map) => new THREE.MeshBasicMaterial({
+          map,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          alphaTest: 0.02,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        }));
+        const decals = decalMaterials.map((material) => new THREE.Mesh(crackTintGeometry, material));
         const tint = new THREE.Mesh(crackTintGeometry, tintMaterial);
-        const lines = new THREE.LineSegments(crackLinesGeometry, lineMaterial);
-        const edges = new THREE.LineSegments(crackEdgeGeometry, lineMaterial);
         mesh = new THREE.Group();
-        mesh.add(tint, lines, edges);
-        mesh.userData = { tintMaterial, lineMaterial };
+        mesh.add(tint, ...decals);
+        mesh.userData = { tintMaterial, decalMaterials, decals };
         mesh.position.set(entry.x + 0.5, entry.y + 0.5, entry.z + 0.5);
         scene.add(mesh);
         crackMeshes.set(entry.key, mesh);
       }
       const progress = 1 - Math.max(0, entry.left) / entry.total;
       const pulse = 0.72 + Math.sin(time * (10 + progress * 18) + entry.x) * 0.18;
-      mesh.userData.tintMaterial.opacity = 0.1 + progress * 0.42 * pulse;
-      mesh.userData.lineMaterial.opacity = 0.55 + progress * 0.4 * pulse;
-      mesh.scale.setScalar(1 + Math.sin(time * 16 + entry.z) * 0.018 * progress);
+      const stage = progress < 0.34 ? 0 : progress < 0.68 ? 1 : 2;
+      mesh.userData.decals.forEach((decal, index) => {
+        decal.visible = index === stage;
+        mesh.userData.decalMaterials[index].opacity = 0.72 + progress * 0.25 * pulse;
+      });
+      mesh.userData.tintMaterial.opacity = 0.1 + progress * 0.4 * pulse;
+      // Lift the overlay just clear of the block face so it cannot z-fight away.
+      mesh.scale.setScalar(1.022 + Math.sin(time * 16 + entry.z) * 0.004 * progress);
     }
     for (const [key, mesh] of crackMeshes) {
       if (live.has(key)) continue;
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
-      mesh.userData.lineMaterial.dispose();
+      for (const material of mesh.userData.decalMaterials) material.dispose();
       crackMeshes.delete(key);
     }
+  }
+
+  function spawnFallingBlock(x, y, z, blockId) {
+    const info = BLOCKS[blockId];
+    if (!info) return;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.94, 0.94, 0.94),
+      new THREE.MeshLambertMaterial({ color: info.ui }),
+    );
+    mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+    mesh.castShadow = true;
+    const heading = Math.atan2(z, x);
+    mesh.userData = {
+      vx: Math.cos(heading) * (0.35 + Math.random() * 0.45),
+      vy: 0.25 + Math.random() * 0.35,
+      vz: Math.sin(heading) * (0.35 + Math.random() * 0.45),
+      spinX: (Math.random() - 0.5) * 2.4,
+      spinY: (Math.random() - 0.5) * 2.4,
+      life: CRUMBLE.debrisLife,
+      fade: 0,
+      gravity: 22,
+      fullBlock: true,
+    };
+    scene.add(mesh);
+    debris.push(mesh);
   }
 
   function spawnDebris(x, y, z, blockId, direction = 1) {
@@ -576,14 +632,14 @@ export function createStage(canvas, seed = 1) {
       const mesh = debris[i];
       const data = mesh.userData;
       data.life -= dt;
-      if (data.life <= 0 || mesh.position.y < -60) {
+      if (data.life <= 0 || mesh.position.y < WORLD.voidY - 4) {
         scene.remove(mesh);
         mesh.geometry.dispose();
         mesh.material.dispose();
         debris.splice(i, 1);
         continue;
       }
-      data.vy -= 18 * dt;
+      data.vy -= (data.gravity ?? 18) * dt;
       mesh.position.x += data.vx * dt;
       mesh.position.y += data.vy * dt;
       mesh.position.z += data.vz * dt;
@@ -629,6 +685,7 @@ export function createStage(canvas, seed = 1) {
     syncCracks,
     clearCracks,
     spawnDebris,
+    spawnFallingBlock,
     spawnSparkles,
     setBeaconActive,
     update,

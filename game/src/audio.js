@@ -13,7 +13,7 @@ export function createAudio() {
       if (!AudioContextClass) return null;
       context = new AudioContextClass();
       master = context.createGain();
-      master.gain.value = 0.45;
+      master.gain.value = 0.4;
       master.connect(context.destination);
     }
     if (context.state === 'suspended') context.resume();
@@ -71,26 +71,30 @@ export function createAudio() {
     resume: ensure,
 
     mine() {
-      noise(0.13, { gain: 0.22, frequency: 720 });
-      tone(150, 62, 0.16, { type: 'triangle', gain: 0.2 });
+      const pitch = 0.9 + Math.random() * 0.2;
+      noise(0.1, { gain: 0.16, frequency: 620 * pitch, type: 'bandpass' });
+      tone(165 * pitch, 68, 0.13, { type: 'triangle', gain: 0.14 });
     },
 
     place() {
-      tone(330, 190, 0.11, { type: 'triangle', gain: 0.17 });
-      noise(0.055, { gain: 0.09, frequency: 1500 });
+      const pitch = 0.94 + Math.random() * 0.12;
+      tone(320 * pitch, 175 * pitch, 0.1, { type: 'triangle', gain: 0.12 });
+      noise(0.045, { gain: 0.06, frequency: 1600 });
     },
 
     shard() {
-      tone(880, 880, 0.34, { type: 'sine', gain: 0.14 });
-      tone(1174.7, 1174.7, 0.4, { type: 'sine', gain: 0.11, delay: 0.07 });
-      tone(1760, 1760, 0.5, { type: 'sine', gain: 0.09, delay: 0.14 });
-      noise(0.28, { gain: 0.05, frequency: 4200, type: 'highpass' });
+      tone(880, 880, 0.3, { type: 'sine', gain: 0.12 });
+      tone(1174.7, 1174.7, 0.4, { type: 'sine', gain: 0.1, delay: 0.07 });
+      tone(1760, 1760, 0.52, { type: 'sine', gain: 0.08, delay: 0.14 });
+      tone(2637, 2637, 0.45, { type: 'sine', gain: 0.04, delay: 0.2 });
+      noise(0.28, { gain: 0.04, frequency: 4200, type: 'highpass' });
     },
 
     crumble() {
-      tone(150, 70, 0.5, { type: 'sawtooth', gain: 0.12 });
-      tone(196, 98, 0.32, { type: 'triangle', gain: 0.08, delay: 0.13 });
-      noise(0.35, { gain: 0.08, frequency: 260, type: 'lowpass' });
+      // A short, hollow knock under the stone: urgent without becoming a siren.
+      tone(112, 72, 0.22, { type: 'triangle', gain: 0.13 });
+      noise(0.13, { gain: 0.09, frequency: 270, type: 'lowpass' });
+      tone(84, 54, 0.18, { type: 'sine', gain: 0.08, delay: 0.1 });
     },
 
     win() {

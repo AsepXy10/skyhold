@@ -14,6 +14,7 @@ export function createWorld(seed) {
   const radius = WORLD.radius;
   const shards = [];
   const treeSpots = [];
+  const protectedCells = new Set();
   const pond = { x: 0, z: 0, radius: 0, waterY: 0 };
   let beacon = { x: 0, y: WORLD.topY + 2, z: 0 };
 
@@ -23,6 +24,8 @@ export function createWorld(seed) {
     else blocks.set(keyOf(x, y, z), id);
   };
   const remove = (x, y, z) => blocks.delete(keyOf(x, y, z));
+  const protect = (x, y, z) => protectedCells.add(keyOf(x, y, z));
+  const isProtected = (x, y, z) => protectedCells.has(keyOf(x, y, z));
   const isSolid = (x, y, z) => {
     const id = get(x, y, z);
     return id !== BLOCK.AIR && id !== BLOCK.WATER && BLOCKS[id].solid;
@@ -94,41 +97,154 @@ export function createWorld(seed) {
     }
   }
 
+  /** Clear a little column over a ground shard so it is visible and easy to walk into. */
+  function clearShardSpace(x, z, top, height = 8) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        for (let dy = 1; dy <= height; dy += 1) remove(x + dx, top + dy, z + dz);
+      }
+    }
+  }
+
+  function findGroundSpot(angle) {
+    let x = 0;
+    let z = 0;
+    let top = WORLD.voidY;
+    for (let attempt = 0; attempt < 24; attempt += 1) {
+      const distance = radius * (0.38 + rng() * 0.46);
+      x = Math.round(Math.cos(angle + (rng() - 0.5) * 0.3) * distance);
+      z = Math.round(Math.sin(angle + (rng() - 0.5) * 0.3) * distance);
+      top = topAt(x, z);
+      if (top <= WORLD.voidY + 4) continue;
+      if (inCircle(x, z, pond.x, pond.z, pond.radius + 2)) continue;
+      if (treeSpots.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 3.4)) continue;
+      return { x, z, top };
+    }
+    return null;
+  }
+
+  /**
+   * A shard across open air on its own stone perch. The perch sits ten blocks past the island rim
+   * inside a cleared moat: no sprint jump (about six blocks) can cross it, so the only way over
+   * is a bridge of placed blocks.
+   */
+  function placeGapShard(angle) {
+    let edge = 0;
+    let edgeTop = 0;
+    for (let r = Math.ceil(radius * 0.55); r <= radius + 4; r += 1) {
+      const x = Math.round(Math.cos(angle) * r);
+      const z = Math.round(Math.sin(angle) * r);
+      const top = topAt(x, z);
+      if (top > WORLD.voidY + 4) {
+        edge = r;
+        edgeTop = top;
+      }
+    }
+    if (!edge) return false;
+
+    const px = Math.round(Math.cos(angle) * (edge + 10));
+    const pz = Math.round(Math.sin(angle) * (edge + 10));
+    const baseY = edgeTop;
+    const moat = 9;
+
+    // Sweep the whole moat clear of rock, leaves and stray hills: the perch is an island of its own.
+    for (let dx = -moat; dx <= moat; dx += 1) {
+      for (let dz = -moat; dz <= moat; dz += 1) {
+        if (dx * dx + dz * dz > moat * moat) continue;
+        const x = px + dx;
+        const z = pz + dz;
+        for (let y = baseY - 6; y <= baseY + 3; y += 1) remove(x, y, z);
+      }
+    }
+
+    // A small grass-capped stone perch, held out over the void.
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        const x = px + dx;
+        const z = pz + dz;
+        for (let y = baseY - 4; y <= baseY; y += 1) {
+          set(x, y, z, y === baseY ? BLOCK.GRASS : BLOCK.STONE);
+          protect(x, y, z);
+        }
+        for (let y = baseY + 1; y <= baseY + 8; y += 1) remove(x, y, z);
+      }
+    }
+
+    shards.push({ x: px + 0.5, y: baseY + 2.15, z: pz + 0.5, collected: false, kind: 'gap' });
+    return true;
+  }
+
+  /** The highest ground block in a column, ignoring tree trunks and leaves. */
+  function terrainTopAt(x, z) {
+    const ix = Math.round(x);
+    const iz = Math.round(z);
+    for (let y = 32; y >= -40; y -= 1) {
+      const id = get(ix, y, iz);
+      if (id === BLOCK.GRASS || id === BLOCK.DIRT || id === BLOCK.STONE || id === BLOCK.SAND) return y;
+    }
+    return WORLD.voidY;
+  }
+
+  /**
+   * Clear every tree within nine blocks of a high shard: their crowns are the only launch pads.
+   * Trees can be planted on an earlier crown and grow several blocks taller than the ground they
+   * stand on, so the sweep runs well above the shard rather than a fixed margin over the terrain.
+   */
+  function clearTreesNear(x, z, base) {
+    const bottom = base - 10;
+    const top = base + 28;
+    for (let dx = -9; dx <= 9; dx += 1) {
+      for (let dz = -9; dz <= 9; dz += 1) {
+        if (dx * dx + dz * dz > 81) continue;
+        for (let y = bottom; y <= top; y += 1) {
+          const id = get(x + dx, y, z + dz);
+          if (id === BLOCK.LOG || id === BLOCK.LEAVES) remove(x + dx, y, z + dz);
+        }
+      }
+    }
+  }
+
+  /**
+   * A shard hanging nine blocks over open ground. It is measured from the highest ground within
+   * five blocks and every tree within nine is cleared, so nothing doubles as a launch pad: a
+   * tower of placed blocks is the only way up.
+   */
+  function placeHighShard(spot) {
+    let base = spot.top;
+    for (let dx = -5; dx <= 5; dx += 1) {
+      for (let dz = -5; dz <= 5; dz += 1) base = Math.max(base, terrainTopAt(spot.x + dx, spot.z + dz));
+    }
+    clearTreesNear(spot.x, spot.z, base);
+    shards.push({ x: spot.x + 0.5, y: base + 9, z: spot.z + 0.5, collected: false, kind: 'high' });
+  }
+
   function placeShards() {
     const start = rng() * Math.PI * 2;
     for (let i = 0; i < GAME.shards; i += 1) {
       const angle = start + (i / GAME.shards) * Math.PI * 2 + (rng() - 0.5) * 0.5;
-      let x = 0;
-      let z = 0;
-      let top = WORLD.voidY;
-      for (let attempt = 0; attempt < 24; attempt += 1) {
-        const distance = radius * (0.4 + rng() * 0.44);
-        x = Math.round(Math.cos(angle + (rng() - 0.5) * 0.3) * distance);
-        z = Math.round(Math.sin(angle + (rng() - 0.5) * 0.3) * distance);
-        top = topAt(x, z);
-        if (top <= WORLD.voidY + 4) continue;
-        if (inCircle(x, z, pond.x, pond.z, pond.radius + 2)) continue;
-        const crowded = treeSpots.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 3.4);
-        if (!crowded) break;
+      const kind = i === 1 || i === 4 ? 'high' : i === 2 || i === 5 ? 'gap' : 'ground';
+
+      if (kind === 'gap' && placeGapShard(angle)) continue;
+
+      const spot = findGroundSpot(angle);
+      if (!spot) {
+        // A very broken seed should still leave a shard somewhere reachable.
+        shards.push({ x: 4.5, y: topAt(4, 4) + 2.15, z: 4.5, collected: false, kind: 'ground' });
+        continue;
       }
-      if (top <= WORLD.voidY) {
-        x = 4;
-        z = 4;
-        top = topAt(x, z);
+      if (kind === 'high') {
+        placeHighShard(spot);
+        continue;
       }
-      // Give each shard a little clearing so it is visible from the other side of the island.
-      for (let dx = -1; dx <= 1; dx += 1) {
-        for (let dz = -1; dz <= 1; dz += 1) {
-          for (let dy = 1; dy <= 7; dy += 1) remove(x + dx, top + dy, z + dz);
-        }
-      }
-      shards.push({ x: x + 0.5, y: top + 2.15, z: z + 0.5, collected: false });
+      clearShardSpace(spot.x, spot.z, spot.top);
+      shards.push({ x: spot.x + 0.5, y: spot.top + 2.15, z: spot.z + 0.5, collected: false, kind });
     }
   }
 
   function generate() {
     blocks.clear();
     shards.length = 0;
+    protectedCells.clear();
 
     for (let x = -radius; x <= radius; x += 1) {
       for (let z = -radius; z <= radius; z += 1) {
@@ -185,6 +301,7 @@ export function createWorld(seed) {
     remove,
     isSolid,
     isWater,
+    isProtected,
     topAt,
     generate,
     keyFor: keyOf,

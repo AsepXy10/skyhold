@@ -1,5 +1,5 @@
 // Boot and the frame loop. It wires the stage, UI, audio, input and rules together, handles
-// pointer lock and pause, and serves the three staged screenshot scenes.
+// pointer lock and pause, and serves the four staged screenshot scenes.
 
 import { createAudio } from './audio.js';
 import { createGame, MODE_PAUSED, MODE_PLAY, MODE_TITLE } from './game.js';

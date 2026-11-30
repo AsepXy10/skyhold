@@ -26,6 +26,7 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
   const hint = byId('hint');
   const hotbar = byId('hotbar');
   const danger = byId('danger-flash');
+  const repairFloat = byId('repair-float');
   const endCard = byId('end-card');
   const endKicker = byId('end-kicker');
   const endTitle = byId('end-title');
@@ -80,10 +81,22 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     slots.forEach((element, index) => element.classList.toggle('active', index === slot));
   }
 
+  function showRepair(amount) {
+    repairFloat.textContent = `+${amount.toFixed(1)} integrity`;
+    repairFloat.classList.remove('show');
+    void repairFloat.offsetWidth;
+    repairFloat.classList.add('show');
+  }
+
   function updateHud(state) {
-    const integrity = Math.max(0, Math.round(state.integrity));
+    const raw = Math.max(0, Math.min(100, state.integrity));
+    const integrity = Math.round(raw);
+    const width = raw.toFixed(2);
+    if (last.width !== width) {
+      integrityFill.style.width = `${width}%`;
+      last.width = width;
+    }
     if (last.integrity !== integrity) {
-      integrityFill.style.width = `${integrity}%`;
       integrityValue.textContent = `${integrity}%`;
       const hue = 142 - (1 - integrity / 100) * 130;
       integrityFill.style.background = `linear-gradient(90deg, hsl(${hue}, 58%, 48%), hsl(${hue + 18}, 62%, 60%))`;
@@ -141,10 +154,15 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     pause.classList.add('hidden');
   }
 
-  function showEnd({ won, time, shards, placed, integrity, reason }) {
+  function showEnd({ won, outcome, time, shards, placed, integrity, reason }) {
+    const ending = {
+      won: { kicker: 'The beacon burns', title: 'ISLAND SECURED' },
+      void: { kicker: 'The sky yawns', title: 'LOST TO THE VOID' },
+      gone: { kicker: 'The last stone falls', title: 'SKYHOLD IS GONE' },
+    }[outcome] || { kicker: 'The sky lets go', title: won ? 'ISLAND SECURED' : 'LOST TO THE VOID' };
     endCard.classList.toggle('lost', !won);
-    endKicker.textContent = won ? 'The beacon burns' : 'The sky lets go';
-    endTitle.textContent = won ? 'ISLAND SECURED' : 'LOST TO THE VOID';
+    endKicker.textContent = ending.kicker;
+    endTitle.textContent = ending.title;
     endReason.textContent = reason;
     endTime.textContent = formatTime(time);
     endShards.textContent = `${shards} / ${GAME.shards}`;
@@ -179,5 +197,6 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     showEnd,
     updateHud,
     showToast,
+    showRepair,
   };
 }

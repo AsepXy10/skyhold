@@ -25,20 +25,22 @@ export function createCrumble(world, seed = 1) {
     const rim = world.radius * 0.62;
     for (const [key, id] of world.blocks) {
       if (id === BLOCK.WATER || id === BLOCK.LEAVES || !BLOCKS[id]?.solid) continue;
-      if (marked.has(key)) continue;
       const [x, y, z] = key.split(',').map(Number);
+      if (marked.has(key) || world.isProtected(x, y, z)) continue;
       const distance = Math.hypot(x, z);
       if (distance < rim) continue;
       let open = 0;
       for (const [dx, dz] of HORIZONTAL) if (!world.isSolid(x + dx, y, z + dz)) open += 1;
       if (open === 0) continue;
       const openTop = !world.isSolid(x, y + 1, z);
-      const score = distance * 1.4 + (openTop ? 5.5 : 0) + open * 0.7 + rng() * 7;
-      candidates.push({ x, y, z, key, score });
+      const score = distance * 1.4 + (openTop ? 8 : 0) + open * 0.7 + rng() * 7;
+      candidates.push({ x, y, z, key, score, openTop });
     }
     if (candidates.length === 0) return null;
-    candidates.sort((a, b) => b.score - a.score);
-    const pool = candidates.slice(0, Math.min(18, candidates.length));
+    const tops = candidates.filter((candidate) => candidate.openTop);
+    const visible = tops.length > 0 ? tops : candidates;
+    visible.sort((a, b) => b.score - a.score);
+    const pool = visible.slice(0, Math.min(18, visible.length));
     return pool[Math.floor(rng() * pool.length)];
   }
 
@@ -46,7 +48,7 @@ export function createCrumble(world, seed = 1) {
     const key = world.keyFor(x, y, z);
     if (marked.has(key) || !world.isSolid(x, y, z)) return false;
     marked.add(key);
-    pending.push({ x, y, z, key, left: CRUMBLE.crackTime, total: CRUMBLE.crackTime });
+    pending.push({ x, y, z, key, left: CRUMBLE.crackTime, total: CRUMBLE.crackTime, warned: false });
     return true;
   }
 
