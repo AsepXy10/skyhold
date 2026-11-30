@@ -159,21 +159,23 @@ function lineClear(world, ax, ay, az, bx, by, bz) {
 }
 
 /**
- * Pick the high shard and the ground spot that shows it best: a straight, tree-free look at the
- * shard and the top and foot of its tower, over ground that falls away behind it.
+ * Pick the tower view: a tree-free look at the shard and the whole tower from ten blocks inside
+ * the island, a quarter-turn off the outward line. The tower stands against open sky and the
+ * cracked rim fills the near foreground on one side of the frame.
  */
 function chooseTowerView(game) {
   const world = game.world;
-  const distance = 10;
-  let best = null;
-  for (const shard of world.shards.filter((entry) => entry.kind === 'high')) {
-    const column = towerColumn(world, shard);
-    const { cx, cz, ground } = column;
-    const outward = Math.atan2(cz + 0.5, cx + 0.5);
-    for (let deg = 0; deg < 360; deg += 10) {
-      const a = (deg * Math.PI) / 180;
-      const camX = Math.round(cx + 0.5 - Math.cos(a) * distance - 0.5);
-      const camZ = Math.round(cz + 0.5 - Math.sin(a) * distance - 0.5);
+  const shard = world.shards.find((entry) => entry.kind === 'high');
+  if (!shard) return null;
+  const column = towerColumn(world, shard);
+  const { cx, cz, ground } = column;
+  const outward = Math.atan2(cz + 0.5, cx + 0.5);
+  for (const turn of [-0.7, 0.7]) {
+    // The view runs outward through the tower; the camera stands behind it, inside the island.
+    const viewAngle = outward + turn;
+    for (const distance of [10, 9, 11, 12]) {
+      const camX = Math.round(cx + 0.5 - Math.cos(viewAngle) * distance - 0.5);
+      const camZ = Math.round(cz + 0.5 - Math.sin(viewAngle) * distance - 0.5);
       const top = world.topAt(camX, camZ);
       if (top < 8) continue;
       const eyeX = camX + 0.5;
@@ -182,24 +184,11 @@ function chooseTowerView(game) {
       if (!lineClear(world, eyeX, eyeY, eyeZ, shard.x, shard.y, shard.z)) continue;
       if (!lineClear(world, eyeX, eyeY, eyeZ, cx + 0.5, column.top + 0.5, cz + 0.5)) continue;
       if (!lineClear(world, eyeX, eyeY, eyeZ, cx + 0.5, ground + 1.5, cz + 0.5)) continue;
-      let drop = 0;
-      for (let d = 3; d <= 12; d += 3) {
-        const bx = Math.round(cx + 0.5 + Math.cos(a) * d - 0.5);
-        const bz = Math.round(cz + 0.5 + Math.sin(a) * d - 0.5);
-        const beyond = world.topAt(bx, bz);
-        drop += beyond < 0 ? 8 : Math.max(0, ground - beyond);
-      }
       const elevation = Math.atan2(shard.y - eyeY, Math.hypot(shard.x - eyeX, shard.z - eyeZ));
-      // A three-quarter angle shows the tower's side and puts the rim beside it, not behind it.
-      const off = Math.abs(angleDiff(a, outward));
-      const side = -Math.abs(off + 0.55) * 40;
-      const score = drop * 2 + side - Math.abs((elevation * 180) / Math.PI - 30) * 2;
-      if (!best || score > best.score) {
-        best = { shard, column, camX, camZ, score, elevation };
-      }
+      return { shard, column, camX, camZ, elevation };
     }
   }
-  return best;
+  return null;
 }
 
 /** The mid-play scene: a stacked tower under a high shard, with the edge giving way beside it. */
@@ -213,8 +202,8 @@ function stageTowerScene(game) {
   const camZ = view?.camZ ?? tower.cz;
   game.player.spawn(camX, camZ);
   game.player.faceToward(shard.x, shard.y, shard.z);
-  // Sit the frame a little below the shard so the tower's base and the cracked edge both show.
-  game.player.body.pitch = (view?.elevation ?? game.player.body.pitch) - 0.38;
+  // Sit the frame below the shard so the tower's base and the cracked edge both show.
+  game.player.body.pitch = (view?.elevation ?? game.player.body.pitch) - 0.44;
   game.player.applyCamera(game.stage.camera);
 
   game.stats.integrity = 47;
