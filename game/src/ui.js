@@ -81,6 +81,20 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     slots.forEach((element, index) => element.classList.toggle('active', index === slot));
   }
 
+  /** Pop the shard pips when one is collected, so the count change is impossible to miss. */
+  function flashShards() {
+    shardPips.classList.remove('flash');
+    void shardPips.offsetWidth;
+    shardPips.classList.add('flash');
+  }
+
+  /** A quick warning hit on the screen edge, then the steady low-integrity pulse. */
+  function warnLow() {
+    danger.classList.remove('on', 'hit');
+    void danger.offsetWidth;
+    danger.classList.add('on', 'hit');
+  }
+
   function showRepair(amount) {
     repairFloat.textContent = `+${amount.toFixed(1)} integrity`;
     repairFloat.classList.remove('show');
@@ -186,6 +200,11 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     event.currentTarget.blur();
     onResume();
   });
+  byId('pause-restart-button').addEventListener('click', (event) => {
+    event.currentTarget.blur();
+    onRestart();
+    hidePause();
+  });
 
   setSlot(0);
 
@@ -198,5 +217,7 @@ export function createUI({ seed, onStart, onRestart, onResume }) {
     updateHud,
     showToast,
     showRepair,
+    flashShards,
+    warnLow,
   };
 }

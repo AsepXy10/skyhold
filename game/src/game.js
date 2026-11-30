@@ -98,6 +98,7 @@ export function createGame({ seed, stage, ui, audio, input }) {
     game.crumble.unmark(hit.x, hit.y, hit.z);
     stage.refresh();
     stage.spawnDebris(hit.x, hit.y, hit.z, hit.id, 0.35);
+    stage.spawnPuff(hit.x, hit.y, hit.z, 0xd7d1bd, 0.9);
     audio.mine();
   }
 
@@ -156,6 +157,7 @@ export function createGame({ seed, stage, ui, audio, input }) {
       const repaired = game.stats.integrity - before;
       if (repaired >= 0.05) ui.showRepair(repaired);
       game.crumble.unmark(x, y, z);
+      stage.spawnPlaceFlash(x, y, z);
     }
     stage.refresh();
     audio.place();
@@ -174,6 +176,7 @@ export function createGame({ seed, stage, ui, audio, input }) {
       game.stats.shards += 1;
       stage.collectShard(i);
       audio.shard();
+      ui.flashShards();
       ui.showToast(`${game.stats.shards} of ${GAME.shards} skyshards recovered`);
       if (game.stats.shards >= GAME.shards) {
         stage.setBeaconActive(true);
@@ -256,6 +259,7 @@ export function createGame({ seed, stage, ui, audio, input }) {
 
     if (game.stats.integrity <= GAME.lowIntegrity && !lowWarned) {
       lowWarned = true;
+      ui.warnLow();
       ui.showToast('The edge is giving way — place blocks to repair the island', 3600);
     }
     if (game.stats.integrity > GAME.lowIntegrity) lowWarned = false;
@@ -297,6 +301,7 @@ export function createGame({ seed, stage, ui, audio, input }) {
     stage.setHighlight(null);
     stage.clearCracks();
     ui.showPlay();
+    ui.hidePause();
     ui.updateHud(game.stats);
     audio.resume();
     ui.showToast('Six skyshards. One crumbling island.', 3200);

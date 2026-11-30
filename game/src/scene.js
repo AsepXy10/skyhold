@@ -60,14 +60,14 @@ export function createStage(canvas, seed = 1) {
       context.beginPath();
       context.moveTo(path[0][0], path[0][1]);
       for (let j = 1; j < path.length; j += 1) context.lineTo(path[j][0], path[j][1]);
-      context.strokeStyle = 'rgba(255, 116, 38, 0.55)';
-      context.lineWidth = 15;
+      context.strokeStyle = 'rgba(255, 104, 20, 0.78)';
+      context.lineWidth = 18;
       context.stroke();
-      context.strokeStyle = 'rgba(31, 16, 6, 0.98)';
-      context.lineWidth = 7;
+      context.strokeStyle = 'rgba(26, 12, 4, 1)';
+      context.lineWidth = 8;
       context.stroke();
-      context.strokeStyle = 'rgba(255, 210, 132, 0.85)';
-      context.lineWidth = 2.2;
+      context.strokeStyle = 'rgba(255, 226, 150, 0.95)';
+      context.lineWidth = 2.8;
       context.stroke();
     }
     const texture = new THREE.CanvasTexture(canvas);
@@ -230,6 +230,10 @@ export function createStage(canvas, seed = 1) {
 
   const crackMeshes = new Map();
   const debris = [];
+  const flashes = [];
+  const puffs = [];
+  const flashGeometry = new THREE.BoxGeometry(1.08, 1.08, 1.08);
+  const puffFade = 0.55;
   const shardGeometry = new THREE.OctahedronGeometry(0.46, 0);
   const shardInnerGeometry = new THREE.OctahedronGeometry(0.23, 0);
   const ringGeometry = new THREE.TorusGeometry(0.82, 0.04, 6, 28);
@@ -461,7 +465,10 @@ export function createStage(canvas, seed = 1) {
     group.userData.collected = true;
     const position = group.position.clone();
     group.visible = false;
-    if (effect) spawnSparkles(position, 0x9af4ff, 16);
+    if (effect) {
+      spawnSparkles(position, 0x9af4ff, 24);
+      spawnPuff(position.x, position.y, position.z, 0xbdf6ff, 1.4);
+    }
   }
 
   function setHighlight(hit) {
@@ -478,6 +485,7 @@ export function createStage(canvas, seed = 1) {
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
       for (const material of mesh.userData.decalMaterials) material.dispose();
+      mesh.userData.ember?.material.dispose();
       crackMeshes.delete(key);
     }
   }
@@ -509,9 +517,21 @@ export function createStage(canvas, seed = 1) {
         }));
         const decals = decalMaterials.map((material) => new THREE.Mesh(crackTintGeometry, material));
         const tint = new THREE.Mesh(crackTintGeometry, tintMaterial);
+        // A hot ember glow reads the warning even when the fissures are only a few pixels wide.
+        const ember = new THREE.Sprite(
+          new THREE.SpriteMaterial({
+            map: glowTexture,
+            color: 0xff7a26,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.35,
+          }),
+        );
+        ember.scale.set(1.9, 1.9, 1);
         mesh = new THREE.Group();
-        mesh.add(tint, ...decals);
-        mesh.userData = { tintMaterial, decalMaterials, decals };
+        mesh.add(tint, ...decals, ember);
+        mesh.userData = { tintMaterial, decalMaterials, decals, ember };
         mesh.position.set(entry.x + 0.5, entry.y + 0.5, entry.z + 0.5);
         scene.add(mesh);
         crackMeshes.set(entry.key, mesh);
@@ -523,7 +543,9 @@ export function createStage(canvas, seed = 1) {
         decal.visible = index === stage;
         mesh.userData.decalMaterials[index].opacity = 0.72 + progress * 0.25 * pulse;
       });
-      mesh.userData.tintMaterial.opacity = 0.1 + progress * 0.4 * pulse;
+      mesh.userData.tintMaterial.opacity = 0.16 + progress * 0.5 * pulse;
+      mesh.userData.ember.material.opacity = (0.16 + progress * 0.4) * pulse;
+      mesh.userData.ember.scale.setScalar(1.7 + progress * 0.7 + Math.sin(time * 7 + entry.x) * 0.08);
       // Lift the overlay just clear of the block face so it cannot z-fight away.
       mesh.scale.setScalar(1.022 + Math.sin(time * 16 + entry.z) * 0.004 * progress);
     }
@@ -532,6 +554,7 @@ export function createStage(canvas, seed = 1) {
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
       for (const material of mesh.userData.decalMaterials) material.dispose();
+      mesh.userData.ember?.material.dispose();
       crackMeshes.delete(key);
     }
   }
@@ -582,6 +605,41 @@ export function createStage(canvas, seed = 1) {
     debris.push(mesh);
   }
 
+  /** A warm flash on a block the player has just placed, so the action always reads. */
+  function spawnPlaceFlash(x, y, z, color = 0xffe3a5) {
+    const mesh = new THREE.Mesh(
+      flashGeometry,
+      new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    mesh.position.set(x + 0.5, y + 0.5, z + 0.5);
+    mesh.userData.life = 0.3;
+    scene.add(mesh);
+    flashes.push(mesh);
+  }
+
+  /** A soft dust puff that swells and fades — the visual half of a block breaking. */
+  function spawnPuff(x, y, z, color = 0xd9d2ba, size = 1) {
+    const material = new THREE.SpriteMaterial({
+      map: glowTexture,
+      color,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.5,
+    });
+    const sprite = new THREE.Sprite(material);
+    sprite.position.set(x + 0.5, y + 0.5, z + 0.5);
+    sprite.scale.setScalar(0.5 * size);
+    sprite.userData = { life: puffFade, maxLife: puffFade, size, drift: Math.random() * 0.5 };
+    scene.add(sprite);
+    puffs.push(sprite);
+  }
+
   function spawnSparkles(position, color, count = 10) {
     for (let i = 0; i < count; i += 1) {
       const size = 0.06 + Math.random() * 0.1;
@@ -607,6 +665,35 @@ export function createStage(canvas, seed = 1) {
       cloud.position.x += cloud.userData.speed * dt;
       if (cloud.position.x > 165) cloud.position.x = -165;
     }
+    for (let i = flashes.length - 1; i >= 0; i -= 1) {
+      const mesh = flashes[i];
+      mesh.userData.life -= dt;
+      if (mesh.userData.life <= 0) {
+        scene.remove(mesh);
+        mesh.material.dispose();
+        flashes.splice(i, 1);
+        continue;
+      }
+      const t = 1 - mesh.userData.life / 0.3;
+      mesh.scale.setScalar(1 + t * 0.32);
+      mesh.material.opacity = 0.55 * (1 - t);
+    }
+    for (let i = puffs.length - 1; i >= 0; i -= 1) {
+      const sprite = puffs[i];
+      const data = sprite.userData;
+      data.life -= dt;
+      if (data.life <= 0) {
+        scene.remove(sprite);
+        sprite.material.dispose();
+        puffs.splice(i, 1);
+        continue;
+      }
+      const t = 1 - data.life / data.maxLife;
+      sprite.scale.setScalar((0.5 + t * 1.5) * data.size);
+      sprite.material.opacity = 0.5 * (1 - t) * (1 - t);
+      sprite.position.y += dt * (0.4 + data.drift);
+    }
+
     for (const group of shards) {
       if (group.userData.collected) continue;
       const data = group.userData;
@@ -687,6 +774,8 @@ export function createStage(canvas, seed = 1) {
     spawnDebris,
     spawnFallingBlock,
     spawnSparkles,
+    spawnPlaceFlash,
+    spawnPuff,
     setBeaconActive,
     update,
     titleCamera,

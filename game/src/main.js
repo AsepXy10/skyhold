@@ -2,7 +2,7 @@
 // pointer lock and pause, and serves the four staged screenshot scenes.
 
 import { createAudio } from './audio.js';
-import { createGame, MODE_PAUSED, MODE_PLAY, MODE_TITLE } from './game.js';
+import { createGame, MODE_LOST, MODE_PAUSED, MODE_PLAY, MODE_TITLE, MODE_WON } from './game.js';
 import { createInput } from './input.js';
 import { createStage } from './scene.js';
 import { stageShot } from './shots.js';
@@ -58,6 +58,10 @@ window.addEventListener('keydown', (event) => {
     game.mode = MODE_PAUSED;
     ui.showPause();
     input.exitLock();
+  }
+  // A restart is always one key away, even if a browser ever refuses to lock the mouse again.
+  if (event.code === 'KeyR' && !event.repeat && [MODE_PAUSED, MODE_WON, MODE_LOST].includes(game.mode)) {
+    startRun();
   }
 });
 

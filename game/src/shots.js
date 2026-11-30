@@ -142,6 +142,29 @@ function crackInView(game, viewAngle, eye) {
   });
 }
 
+/** Crack a rim block close to the camera so the twist is unmistakable in the staged play frame. */
+function crackForeground(game, viewAngle, eye) {
+  const world = game.world;
+  let best = null;
+  for (const [key, id] of world.blocks) {
+    if (id === BLOCK.WATER || id === BLOCK.LEAVES) continue;
+    const [x, y, z] = key.split(',').map(Number);
+    if (world.topAt(x, z) !== y || world.isProtected(x, y, z)) continue;
+    let open = 0;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!world.isSolid(x + dx, y, z + dz)) open += 1;
+    if (open === 0) continue;
+    const away = Math.hypot(x + 0.5 - eye.x, z + 0.5 - eye.z);
+    if (away < 3.2 || away > 9) continue;
+    const rel = angleDiff(Math.atan2(z + 0.5 - eye.z, x + 0.5 - eye.x), viewAngle);
+    if (Math.abs(rel) > 0.5) continue;
+    if (!best || away < best.away) best = { x, y, z, away };
+  }
+  if (!best) return;
+  if (!game.crumble.crack(best.x, best.y, best.z)) return;
+  const entry = game.crumble.pending[game.crumble.pending.length - 1];
+  if (entry) entry.left = 1.15;
+}
+
 /** Whether a straight line from one point to another passes through solid blocks or a tree. */
 function lineClear(world, ax, ay, az, bx, by, bz) {
   const distance = Math.hypot(bx - ax, by - ay, bz - az);
@@ -211,11 +234,9 @@ function stageTowerScene(game) {
   game.stats.placed = 21 + tower.placed;
   game.stats.slot = 2;
 
-  crackInView(
-    game,
-    Math.atan2(shard.z - game.player.body.z, shard.x - game.player.body.x),
-    game.player.body,
-  );
+  const viewAngle = Math.atan2(shard.z - game.player.body.z, shard.x - game.player.body.x);
+  crackInView(game, viewAngle, game.player.body);
+  crackForeground(game, viewAngle, game.player.body);
   for (const entry of game.crumble.pending) delete entry.warned;
   game.stage.syncCracks(game.crumble.pending, 9.1);
 
