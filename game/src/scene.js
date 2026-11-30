@@ -485,7 +485,6 @@ export function createStage(canvas, seed = 1) {
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
       for (const material of mesh.userData.decalMaterials) material.dispose();
-      mesh.userData.ember?.material.dispose();
       crackMeshes.delete(key);
     }
   }
@@ -517,21 +516,9 @@ export function createStage(canvas, seed = 1) {
         }));
         const decals = decalMaterials.map((material) => new THREE.Mesh(crackTintGeometry, material));
         const tint = new THREE.Mesh(crackTintGeometry, tintMaterial);
-        // A hot ember glow reads the warning even when the fissures are only a few pixels wide.
-        const ember = new THREE.Sprite(
-          new THREE.SpriteMaterial({
-            map: glowTexture,
-            color: 0xff7a26,
-            transparent: true,
-            blending: THREE.AdditiveBlending,
-            depthWrite: false,
-            opacity: 0.35,
-          }),
-        );
-        ember.scale.set(1.9, 1.9, 1);
         mesh = new THREE.Group();
-        mesh.add(tint, ...decals, ember);
-        mesh.userData = { tintMaterial, decalMaterials, decals, ember };
+        mesh.add(tint, ...decals);
+        mesh.userData = { tintMaterial, decalMaterials, decals };
         mesh.position.set(entry.x + 0.5, entry.y + 0.5, entry.z + 0.5);
         scene.add(mesh);
         crackMeshes.set(entry.key, mesh);
@@ -544,8 +531,6 @@ export function createStage(canvas, seed = 1) {
         mesh.userData.decalMaterials[index].opacity = 0.72 + progress * 0.25 * pulse;
       });
       mesh.userData.tintMaterial.opacity = 0.16 + progress * 0.5 * pulse;
-      mesh.userData.ember.material.opacity = (0.16 + progress * 0.4) * pulse;
-      mesh.userData.ember.scale.setScalar(1.7 + progress * 0.7 + Math.sin(time * 7 + entry.x) * 0.08);
       // Lift the overlay just clear of the block face so it cannot z-fight away.
       mesh.scale.setScalar(1.022 + Math.sin(time * 16 + entry.z) * 0.004 * progress);
     }
@@ -554,7 +539,6 @@ export function createStage(canvas, seed = 1) {
       scene.remove(mesh);
       mesh.userData.tintMaterial.dispose();
       for (const material of mesh.userData.decalMaterials) material.dispose();
-      mesh.userData.ember?.material.dispose();
       crackMeshes.delete(key);
     }
   }
